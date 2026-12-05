@@ -1,3 +1,4 @@
+
 # --- Web framework ---
 Flask==3.0.3
 Flask-SQLAlchemy==3.1.1
@@ -10,21 +11,18 @@ itsdangerous==2.2.0
 gunicorn==23.0.0
 
 # --- Validation ---
-pydantic==2.8.2
+pydantic>=2.12,<3.0
 
 # --- Resume processing ---
 PyMuPDF==1.24.9
 python-docx==1.1.2
 
-# --- HTTP (job URL import / permitted job APIs) ---
+# --- HTTP ---
 requests==2.32.3
 
 # --- Google ADK + Gemini ---
-# ADK evolves quickly; these ranges are the APIs verified against
-# https://google.github.io/adk-docs/ (LlmAgent, SequentialAgent,
-# ParallelAgent, Runner, InMemorySessionService, AgentTool, output_key).
 google-adk==1.39.1
 
 # --- Testing ---
-pydantic>=2.12,<3.0
+pytest==8.3.2
 pytest-cov==5.0.0

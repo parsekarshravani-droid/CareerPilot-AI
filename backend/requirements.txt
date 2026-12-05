@@ -18,7 +18,7 @@ PyMuPDF==1.24.9
 python-docx==1.1.2
 
 # --- HTTP ---
-requests==2.32.3
+requests>=2.32.4,<3.0
 
 # --- Google ADK + Gemini ---
 google-adk==1.39.1

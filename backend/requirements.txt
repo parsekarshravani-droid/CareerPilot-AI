@@ -23,8 +23,7 @@ requests==2.32.3
 # ADK evolves quickly; these ranges are the APIs verified against
 # https://google.github.io/adk-docs/ (LlmAgent, SequentialAgent,
 # ParallelAgent, Runner, InMemorySessionService, AgentTool, output_key).
-google-adk>=1.0.0,<3.0.0
-google-genai>=1.0.0
+google-adk==1.39.1
 
 # --- Testing ---
 pytest==8.3.2

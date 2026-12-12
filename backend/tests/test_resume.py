@@ -133,3 +133,16 @@ def test_resume_ownership_and_deletion(client, register, seed_resume, app):
     deleted = client.delete(f"/api/resume/{resume.id}", headers=owner["headers"])
     assert deleted.status_code == 200
     assert Resume.query.count() == 0
+
+
+def test_education_year_on_separate_line_pdf_layout():
+    """PDF extraction puts the year on its own line; this used to crash with a
+    pydantic error (end_year became [] instead of a string)."""
+    text = SAMPLE_RESUME.split("EDUCATION")[0] + (
+        "EDUCATION\nB.E., Computer Engineering\n2028\n"
+        "Thakur College of Engineering and Technology\n"
+    )
+    profile = analyze_resume_text(text)
+    assert profile.education
+    assert profile.education[0].end_year == "2028"
+    assert isinstance(profile.education[0].start_year, str)

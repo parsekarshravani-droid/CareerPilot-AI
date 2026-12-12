@@ -91,15 +91,23 @@ def _extract_education(sections: dict[str, str]) -> list[EducationItem]:
         if any(keyword in lowered for keyword in DEGREE_KEYWORDS):
             if current:
                 items.append(EducationItem(**current))
-            years = YEAR_RE.findall(line)
             year_values = re.findall(r"(?:19|20)\d{2}", line)
             current = {
                 "degree": line[:160],
                 "institution": "",
                 "start_year": year_values[0] if len(year_values) >= 2 else "",
-                "end_year": year_values[-1] if year_values else (years and ""),
+                "end_year": year_values[-1] if year_values else "",
                 "grade": _grade_of(line),
             }
+        elif current and not current["end_year"] and re.fullmatch(
+            r"[\s(]*(?:(?:19|20)\d{2}\s*[-\u2013\u2014to ]+\s*)?(?:(?:19|20)\d{2}|present|current|expected)[\s)]*",
+            lowered,
+        ):
+            year_values = re.findall(r"(?:19|20)\d{2}", line)
+            if year_values:
+                current["end_year"] = year_values[-1]
+                if len(year_values) >= 2:
+                    current["start_year"] = year_values[0]
         elif current and any(keyword in lowered for keyword in INSTITUTION_KEYWORDS):
             current["institution"] = line[:160]
             if not current["end_year"]:

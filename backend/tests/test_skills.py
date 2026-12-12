@@ -79,3 +79,40 @@ def test_readiness_endpoint(client, register, seed_resume):
     assert payload["target_role"] == "Frontend Developer"
     assert payload["required"]
     assert "React" in payload["matched"]
+
+
+def test_skill_gap_follows_newest_resume(app, client, register):
+    """Uploading a different resume must replace the old resume's skills."""
+    from app.extensions import db
+    from app.models import Resume
+    from app.services import resume_service, skill_service
+
+    auth = register()
+    uid = auth["user"]["id"]
+
+    def add_resume(skills):
+        profile = {"technical_skills": skills, "soft_skills": []}
+        resume = Resume(
+            user_id=uid, original_filename="r.pdf", stored_filename="r", storage_path="/tmp/x",
+            file_type="pdf", raw_text="x", status="ready", analysis=profile, is_primary=False,
+        )
+        for other in Resume.query.filter_by(user_id=uid).all():
+            other.is_primary = False
+        resume.is_primary = True
+        db.session.add(resume)
+        db.session.commit()
+        resume_service.sync_user_skills(uid, profile)
+        return resume
+
+    first = add_resume(["Python", "Flask", "SQL"])
+    ready = skill_service.readiness_for_role(uid, "Python Developer")
+    assert "Python" in ready["matched"]
+
+    add_resume(["Java", "Spring Boot", "React"])
+    ready = skill_service.readiness_for_role(uid, "Python Developer")
+    assert "Python" not in ready["matched"]
+    assert "Python" in ready["missing"]
+
+    resume_service.set_primary(uid, first.id)  # switching back restores the skills
+    ready = skill_service.readiness_for_role(uid, "Python Developer")
+    assert "Python" in ready["matched"]

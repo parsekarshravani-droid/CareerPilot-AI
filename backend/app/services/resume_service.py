@@ -40,8 +40,10 @@ def create_resume(user: User, file) -> Resume:
         file_size=file.content_length or 0,
         raw_text=text,
         status="pending",
-        is_primary=user.resumes.count() == 0,
+        is_primary=True,  # newest upload becomes the active resume
     )
+    for other in Resume.query.filter_by(user_id=user.id).all():
+        other.is_primary = False
     db.session.add(resume)
     db.session.commit()
     return resume
@@ -67,22 +69,34 @@ def analyze_resume_record(resume: Resume, user_id: int) -> dict:
     resume.status = "ready"
     db.session.commit()
 
-    sync_user_skills(user_id, profile)
+    if resume.is_primary:
+        sync_user_skills(user_id, profile)
     return profile
 
 
-def sync_user_skills(user_id: int, profile: dict) -> None:
-    """Upsert the user's skill inventory from an analysed resume."""
+def sync_user_skills(user_id: int, profile: dict | None) -> None:
+    """Make resume-sourced skills match the active resume exactly.
+
+    Skills the user added manually (source != "resume") are kept. Resume-sourced
+    skills that are not in the active resume any more are removed, so the
+    skill gap reflects the resume that was uploaded last.
+    """
+    profile = profile or {}
     names = list(profile.get("technical_skills") or []) + list(profile.get("soft_skills") or [])
+    wanted = {}
+    for name in names:
+        canonical = canonical_skill(name)
+        if canonical:
+            wanted.setdefault(canonical.lower(), canonical)
+
     existing = {
         skill.canonical_name.lower(): skill
         for skill in Skill.query.filter_by(user_id=user_id).all()
     }
-    for name in names:
-        canonical = canonical_skill(name)
-        if not canonical:
-            continue
-        key = canonical.lower()
+    for key, skill in existing.items():
+        if skill.source == "resume" and key not in wanted:
+            db.session.delete(skill)
+    for key, canonical in wanted.items():
         if key in existing:
             continue
         db.session.add(
@@ -160,9 +174,20 @@ def list_resumes(user_id: int) -> list[Resume]:
 def delete_resume(user_id: int, resume_id: int) -> None:
     resume = get_resume(user_id, resume_id)
     path = resume.storage_path
+    was_primary = resume.is_primary
     db.session.delete(resume)
     db.session.commit()
     delete_file(path)
+    if was_primary:
+        successor = (
+            Resume.query.filter_by(user_id=user_id, status="ready")
+            .order_by(Resume.created_at.desc())
+            .first()
+        )
+        if successor is not None:
+            successor.is_primary = True
+            db.session.commit()
+        sync_user_skills(user_id, successor.analysis if successor else None)
 
 
 def set_primary(user_id: int, resume_id: int) -> Resume:
@@ -170,6 +195,8 @@ def set_primary(user_id: int, resume_id: int) -> Resume:
     for other in Resume.query.filter_by(user_id=user_id).all():
         other.is_primary = other.id == resume.id
     db.session.commit()
+    if resume.status == "ready" and resume.analysis:
+        sync_user_skills(user_id, resume.analysis)
     return resume
 
 

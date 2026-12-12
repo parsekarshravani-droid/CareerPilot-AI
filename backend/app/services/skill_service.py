@@ -9,11 +9,24 @@ from ..models import LearningRoadmap, LearningTask, Resume, Skill
 from ..tools.resume_heuristics import profile_skills
 from ..utils.errors import ApiError
 from . import agent_service
+from .resume_service import latest_ready_resume
 
 
-def _candidate_skills(user_id: int, resume: Resume | None) -> list[str]:
+def _candidate_skills(user_id: int, resume: Resume | None = None) -> list[str]:
+    """Skills of the chosen resume, else of the active (primary/latest) resume.
+
+    Manually added skills are always included. We never read the accumulated
+    skills table for resume skills, so an old resume cannot leak into the gap.
+    """
+    if resume is None:
+        resume = latest_ready_resume(user_id)
+    manual = [
+        skill.name
+        for skill in Skill.query.filter_by(user_id=user_id).all()
+        if skill.source != "resume"
+    ]
     if resume is not None and resume.analysis:
-        return profile_skills(resume.analysis)
+        return list(dict.fromkeys(profile_skills(resume.analysis) + manual))
     return [skill.name for skill in Skill.query.filter_by(user_id=user_id).all()]
 
 
@@ -85,20 +98,7 @@ def toggle_task(user_id: int, task_id: int, completed: bool | None = None) -> Le
 def readiness_for_role(user_id: int, target_role: str) -> dict:
     from ..tools.skill_data import required_skills_for_role, infer_role
 
-    skills = {skill.name.lower() for skill in Skill.query.filter_by(user_id=user_id).all()}
-    if not skills:
-        # Fall back to the latest analysed resume (e.g. rows seeded before sync).
-        resume = (
-            Resume.query.filter_by(user_id=user_id, status="ready")
-            .order_by(Resume.created_at.desc())
-            .first()
-        )
-        if resume and resume.analysis:
-            skills = {
-                str(skill).lower()
-                for skill in (resume.analysis.get("technical_skills") or [])
-                + (resume.analysis.get("soft_skills") or [])
-            }
+    skills = {name.lower() for name in _candidate_skills(user_id)}
     required = required_skills_for_role(target_role)
     matched = [skill for skill in required if skill.lower() in skills]
     missing = [skill for skill in required if skill.lower() not in skills]
